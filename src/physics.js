@@ -103,6 +103,8 @@
       this.plateQueue = [];
       this.particles = [];
       this.clouds = [];
+      this.shards = [];
+      this.flashes = [];
       this.maxActivePlates = 14;
       this.spawnCooldown = 0;
       this.gravity = 1180;
@@ -146,6 +148,8 @@
       this.plateQueue = [];
       this.particles = [];
       this.clouds = [];
+      this.shards = [];
+      this.flashes = [];
       this.spawnCooldown = 0;
 
       const list = (plates || []).map((p) => ({
@@ -395,6 +399,38 @@
         pt.rot += pt.vRot * dt;
       }
 
+      // 更新碎裂闪光与裂纹
+      for (let i = this.flashes.length - 1; i >= 0; i--) {
+        const fl = this.flashes[i];
+        fl.life -= dt;
+        if (fl.life <= 0) {
+          this.flashes.splice(i, 1);
+        }
+      }
+
+      // 更新陶瓷碎片（强重力抛洒并翻滚落过下方餐盘）
+      for (let i = this.shards.length - 1; i >= 0; i--) {
+        const s = this.shards[i];
+        s.life -= dt;
+        if (s.life <= 0) {
+          this.shards.splice(i, 1);
+          continue;
+        }
+        s.vy += 1080 * dt;
+        s.vx *= 0.985;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.rot += s.vRot * dt;
+        s.flipPhase += s.flipSpeed * dt;
+        if (s.x < 4) {
+          s.x = 4;
+          if (s.vx < 0) s.vx = -s.vx * 0.4;
+        } else if (s.x > this.width - 4) {
+          s.x = this.width - 4;
+          if (s.vx > 0) s.vx = -s.vx * 0.4;
+        }
+      }
+
       // 更新盘子退场 & 弹簧抖动衰减
       for (let i = this.activePlates.length - 1; i >= 0; i--) {
         const p = this.activePlates[i];
@@ -426,7 +462,7 @@
         }
 
         if (p.removing) {
-          p.removeProgress += dt * 5.2;
+          p.removeProgress += dt * 22;
           if (p.removeProgress >= 1) {
             this.activePlates.splice(i, 1);
             this.spawnCooldown = Math.min(this.spawnCooldown, 0.05);
@@ -577,7 +613,7 @@
       if (plate.items.length === 0) {
         plate.removing = true;
         plate.removeProgress = 0;
-        this.spawnPlateBurst(plate.x, plate.y, plate.radius);
+        this.spawnPlateShatter(plate.x, plate.y, plate.radius);
         if (typeof this.onPlateRemoved === "function") {
           this.onPlateRemoved(plate);
         }
@@ -586,49 +622,135 @@
       return removed;
     }
 
-    // 蓬松奶油白云团 + 金色四角星消除特效（呼应参考视频）
+    // 兼容旧调用别名
     spawnPlateBurst(x, y, radius) {
-      for (let i = 0; i < 11; i++) {
-        const ang = (Math.PI * 2 * i) / 11 + (Math.random() - 0.5) * 0.35;
-        const dist = radius * (0.28 + Math.random() * 0.42);
-        const speed = 55 + Math.random() * 85;
-        const maxLife = 0.46 + Math.random() * 0.2;
+      this.spawnPlateShatter(x, y, radius);
+    }
+
+    // 真实陶瓷盘碎裂特效：瞬时裂纹闪光 + 26片不规则瓷片抛洒翻滚 + 轻烟与金星
+    spawnPlateShatter(x, y, radius) {
+      // 1. 瞬时裂纹闪光
+      const cracks = [];
+      const crackCount = 6;
+      for (let i = 0; i < crackCount; i++) {
+        const baseAng = (Math.PI * 2 * i) / crackCount + (Math.random() - 0.5) * 0.45;
+        const pts = [{ x: (Math.random() - 0.5) * radius * 0.08, y: (Math.random() - 0.5) * radius * 0.08 }];
+        const segs = 3 + Math.floor(Math.random() * 2);
+        for (let s = 1; s <= segs; s++) {
+          const frac = s / segs;
+          const jitterAng = baseAng + (Math.random() - 0.5) * 0.28;
+          const len = radius * (0.22 + frac * 0.74);
+          pts.push({
+            x: Math.cos(jitterAng) * len,
+            y: Math.sin(jitterAng) * len,
+          });
+        }
+        cracks.push(pts);
+      }
+      this.flashes.push({ x, y, radius, life: 0.13, maxLife: 0.13, cracks });
+
+      // 2. 10 片外缘带描金弧边的陶瓷盘边碎片
+      const rimFills = ["#fffdf7", "#f5e8d1", "#e9d5b4"];
+      const rimCount = 10;
+      for (let i = 0; i < rimCount; i++) {
+        const ang = (Math.PI * 2 * i) / rimCount + (Math.random() - 0.5) * 0.26;
+        const dist = radius * (0.64 + Math.random() * 0.24);
+        const w = radius * (0.24 + Math.random() * 0.09);
+        const h = radius * (0.15 + Math.random() * 0.09);
+        const pts = [
+          { x: -w * 0.55, y: -h * 0.5 },
+          { x: w * 0.55, y: -h * 0.45 },
+          { x: w * (0.28 + Math.random() * 0.2), y: h * 0.52 },
+          { x: (Math.random() - 0.5) * w * 0.24, y: h * (0.62 + Math.random() * 0.16) },
+          { x: -w * (0.3 + Math.random() * 0.2), y: h * 0.44 },
+        ];
+        const speed = 115 + Math.random() * 115;
+        const maxLife = 0.54 + Math.random() * 0.24;
+        this.shards.push({
+          x: x + Math.cos(ang) * dist,
+          y: y + Math.sin(ang) * dist,
+          vx: Math.cos(ang) * speed + (Math.random() - 0.5) * 60,
+          vy: Math.sin(ang) * speed * 0.7 - (85 + Math.random() * 145),
+          rot: ang + Math.PI * 0.5 + (Math.random() - 0.5) * 0.5,
+          vRot: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 10),
+          flipPhase: Math.random() * Math.PI * 2,
+          flipSpeed: 7 + Math.random() * 9,
+          pts,
+          isRim: true,
+          fill: rimFills[i % rimFills.length],
+          rimColor: "#c7a272",
+          life: maxLife,
+          maxLife,
+        });
+      }
+
+      // 3. 16 片盘心不规则多边形瓷片
+      const bodyFills = ["#fffef9", "#f8eedb", "#ebd7b7", "#dbc29c"];
+      const bodyCount = 16;
+      for (let i = 0; i < bodyCount; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = radius * (0.08 + Math.random() * 0.52);
+        const verts = 3 + Math.floor(Math.random() * 3); // 3, 4 或 5 边形
+        const vAngles = [];
+        for (let v = 0; v < verts; v++) {
+          vAngles.push((Math.PI * 2 * v) / verts + (Math.random() - 0.5) * (Math.PI * 0.7 / verts));
+        }
+        vAngles.sort((a, b) => a - b);
+        const pts = vAngles.map((va) => {
+          const vr = radius * (0.11 + Math.random() * 0.16);
+          return { x: Math.cos(va) * vr, y: Math.sin(va) * vr };
+        });
+        const speed = 65 + Math.random() * 115;
+        const maxLife = 0.54 + Math.random() * 0.24;
+        this.shards.push({
+          x: x + Math.cos(ang) * dist,
+          y: y + Math.sin(ang) * dist,
+          vx: Math.cos(ang) * speed + (Math.random() - 0.5) * 60,
+          vy: Math.sin(ang) * speed * 0.7 - (85 + Math.random() * 145),
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 10),
+          flipPhase: Math.random() * Math.PI * 2,
+          flipSpeed: 7 + Math.random() * 9,
+          pts,
+          isRim: false,
+          fill: bodyFills[i % bodyFills.length],
+          rimColor: "#c7a272",
+          life: maxLife,
+          maxLife,
+        });
+      }
+
+      // 4. 轻量瓷粉白雾（烘托清脆碎裂，不遮挡瓷片）
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.4;
+        const dist = radius * (0.2 + Math.random() * 0.35);
+        const speed = 45 + Math.random() * 65;
+        const maxLife = 0.26 + Math.random() * 0.1;
         this.clouds.push({
           x: x + Math.cos(ang) * dist,
           y: y + Math.sin(ang) * dist,
           vx: Math.cos(ang) * speed,
           vy: Math.sin(ang) * speed,
-          startR: radius * (0.24 + Math.random() * 0.22),
-          currR: radius * 0.28,
+          startR: radius * (0.14 + Math.random() * 0.08),
+          currR: radius * 0.16,
           life: maxLife,
           maxLife,
-          color: i % 3 === 0 ? "#fffdf7" : "#f7efe0",
+          color: i % 2 === 0 ? "#fffdf7" : "#f7efe0",
         });
       }
-      // 中心一团主云朵
-      this.clouds.push({
-        x,
-        y,
-        vx: 0,
-        vy: -12,
-        startR: radius * 0.56,
-        currR: radius * 0.52,
-        life: 0.42,
-        maxLife: 0.42,
-        color: "#ffffff",
-      });
 
+      // 5. 7 颗金色四角星闪烁
       const starColors = ["#ffe86b", "#fff5c2", "#ffbf47"];
-      for (let i = 0; i < 8; i++) {
-        const ang = (Math.PI * 2 * i) / 8 + Math.random() * 0.3;
-        const speed = 110 + Math.random() * 140;
-        const maxLife = 0.42 + Math.random() * 0.2;
+      for (let i = 0; i < 7; i++) {
+        const ang = (Math.PI * 2 * i) / 7 + Math.random() * 0.3;
+        const speed = 115 + Math.random() * 135;
+        const maxLife = 0.38 + Math.random() * 0.2;
         this.particles.push({
-          x: x + Math.cos(ang) * radius * 0.38,
-          y: y + Math.sin(ang) * radius * 0.38,
+          x: x + Math.cos(ang) * radius * 0.32,
+          y: y + Math.sin(ang) * radius * 0.32,
           vx: Math.cos(ang) * speed,
-          vy: Math.sin(ang) * speed - 45,
-          r: 6 + Math.random() * 5,
+          vy: Math.sin(ang) * speed - 50,
+          r: 5.5 + Math.random() * 4.5,
           rot: Math.random() * Math.PI,
           vRot: (Math.random() - 0.5) * 9,
           color: starColors[i % starColors.length],
@@ -658,7 +780,7 @@
       // 1. 盘底接触阴影
       for (let i = 0; i < this.activePlates.length; i++) {
         const p = this.activePlates[i];
-        const baseScale = p.removing ? Math.max(0.01, 1 - p.removeProgress * 0.72) : 1;
+        const baseScale = p.removing ? 1 + p.removeProgress * 0.06 : 1;
         const alpha = p.removing ? Math.max(0, 1 - p.removeProgress) : 1;
         ctx.save();
         ctx.globalAlpha = alpha * 0.3;
@@ -683,7 +805,7 @@
 
       for (let i = 0; i < this.activePlates.length; i++) {
         const p = this.activePlates[i];
-        const baseScale = p.removing ? Math.max(0.01, 1 - p.removeProgress * 0.65) : 1;
+        const baseScale = p.removing ? 1 + p.removeProgress * 0.06 : 1;
         const alpha = p.removing ? Math.max(0, 1 - p.removeProgress) : 1;
 
         ctx.save();
@@ -780,22 +902,114 @@
         ctx.restore();
       }
 
-      // 3. 蓬松白云团消失特效
+      // 3. 轻量瓷粉雾团
       for (let i = 0; i < this.clouds.length; i++) {
         const c = this.clouds[i];
         const t = c.life / c.maxLife;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, t * t * 0.92);
+        ctx.globalAlpha = Math.max(0, t * t * 0.48);
         ctx.fillStyle = c.color;
-        ctx.shadowColor = "rgba(180, 140, 110, 0.25)";
-        ctx.shadowBlur = 8;
         ctx.beginPath();
         ctx.arc(c.x, c.y, c.currR, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // 4. 金色四角星闪光
+      // 4. 瞬时碎裂闪光与放射裂纹
+      for (let i = 0; i < this.flashes.length; i++) {
+        const fl = this.flashes[i];
+        const t = fl.life / fl.maxLife;
+        ctx.save();
+        ctx.translate(fl.x, fl.y);
+        const grad = ctx.createRadialGradient(0, 0, fl.radius * 0.05, 0, 0, fl.radius * 1.1);
+        grad.addColorStop(0, `rgba(255, 252, 232, ${0.88 * t})`);
+        grad.addColorStop(0.55, `rgba(255, 232, 168, ${0.42 * t})`);
+        grad.addColorStop(1, "rgba(255, 232, 168, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, fl.radius * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(90, 53, 25, ${0.9 * t})`;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        for (let c = 0; c < fl.cracks.length; c++) {
+          const pts = fl.cracks[c];
+          if (pts.length < 2) continue;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let k = 1; k < pts.length; k++) {
+            ctx.lineTo(pts[k].x, pts[k].y);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 5. 陶瓷碎片（置于餐盘上层，呈真实崩裂飞散翻滚效果）
+      for (let i = 0; i < this.shards.length; i++) {
+        const s = this.shards[i];
+        const t = s.life / s.maxLife;
+        const alpha = t < 0.32 ? Math.max(0, t / 0.32) : 1;
+        const sc = 0.68 + 0.32 * Math.min(1, t * 2.2);
+        const flipY = 0.45 + 0.55 * Math.abs(Math.cos(s.flipPhase));
+        const pts = s.pts;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.rot);
+        ctx.scale(sc, sc * flipY);
+
+        // 轻量投影轮廓
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x + 2, pts[0].y + 2.5);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x + 2, pts[k].y + 2.5);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(58, 28, 12, 0.24)";
+        ctx.fill();
+
+        // 瓷片主体填充
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+        ctx.closePath();
+        ctx.fillStyle = s.fill;
+        ctx.fill();
+
+        // 外缘盘边金棕色釉边与高光
+        if (s.isRim) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          ctx.lineTo(pts[1].x, pts[1].y);
+          ctx.strokeStyle = s.rimColor;
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = "round";
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x * 0.85, pts[0].y * 0.55);
+          ctx.lineTo(pts[1].x * 0.85, pts[1].y * 0.55);
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+
+        // 断裂边缘深棕描边
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+        ctx.closePath();
+        ctx.strokeStyle = "#6e4a2d";
+        ctx.lineWidth = 1.5;
+        ctx.lineJoin = "round";
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // 6. 金色四角星闪光
       for (let i = 0; i < this.particles.length; i++) {
         const pt = this.particles[i];
         ctx.save();

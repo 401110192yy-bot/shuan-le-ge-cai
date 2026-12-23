@@ -691,6 +691,78 @@
       imgSrc: "assets/food_oyster.png",
       svg: wrapSvg(`<rect x="30" y="24" width="40" height="58" rx="14" fill="#f2e6cf" stroke="#6e5032" stroke-width="3.4"/>`),
     },
+    {
+      id: "duckintestine",
+      name: "脆鸭肠",
+      imgSrc: "assets/food_duckintestine.png",
+      svg: wrapSvg(`<path d="M26 52c0-18 48-18 48 0s-48 18-48 0z" fill="#f7c8c8" stroke="#6e3636" stroke-width="3.4"/>`),
+    },
+    {
+      id: "beefball",
+      name: "爆汁牛丸",
+      imgSrc: "assets/food_beefball.png",
+      svg: wrapSvg(`<circle cx="38" cy="52" r="20" fill="#7a4230" stroke="#3c1d12" stroke-width="3.2"/><circle cx="62" cy="48" r="20" fill="#874b36" stroke="#3c1d12" stroke-width="3.2"/>`),
+    },
+    {
+      id: "napa",
+      name: "娃娃菜",
+      imgSrc: "assets/food_napa.png",
+      svg: wrapSvg(`<path d="M24 58c-6-26 14-40 26-40s32 14 26 40c-6 18-46 18-52 0z" fill="#e8f29e" stroke="#456b20" stroke-width="3.4"/>`),
+    },
+    {
+      id: "frieddough",
+      name: "酥油条",
+      imgSrc: "assets/food_frieddough.png",
+      svg: wrapSvg(`<rect x="20" y="28" width="60" height="20" rx="10" fill="#e8a43a" stroke="#6b3e0d" stroke-width="3.2"/><rect x="20" y="52" width="60" height="20" rx="10" fill="#dfa036" stroke="#6b3e0d" stroke-width="3.2"/>`),
+    },
+    {
+      id: "scallop",
+      name: "鲜扇贝",
+      imgSrc: "assets/food_scallop.png",
+      svg: wrapSvg(`<path d="M18 58c4-28 60-28 64 0-12 20-52 20-64 0z" fill="#d97b59" stroke="#5e2a17" stroke-width="3.4"/><circle cx="50" cy="52" r="14" fill="#fff5df" stroke="#8c5a38" stroke-width="2.4"/>`),
+    },
+    {
+      id: "shrimppaste",
+      name: "手打虾滑",
+      imgSrc: "assets/food_shrimppaste.png",
+      svg: wrapSvg(`<ellipse cx="50" cy="52" rx="30" ry="24" fill="#f79f92" stroke="#7d362b" stroke-width="3.4"/>`),
+    },
+    {
+      id: "beancurd",
+      name: "千张结",
+      imgSrc: "assets/food_beancurd.png",
+      svg: wrapSvg(`<rect x="18" y="34" width="64" height="32" rx="12" fill="#f5dfb3" stroke="#7d5c2b" stroke-width="3.4"/>`),
+    },
+    {
+      id: "chrysanthemum",
+      name: "嫩茼蒿",
+      imgSrc: "assets/food_chrysanthemum.png",
+      svg: wrapSvg(`<path d="M24 60c-4-28 16-42 26-42s30 14 26 42c-8 16-44 16-52 0z" fill="#46a844" stroke="#1e541c" stroke-width="3.4"/>`),
+    },
+    {
+      id: "lambroll",
+      name: "羔羊肉卷",
+      imgSrc: "assets/food_lambroll.png",
+      svg: wrapSvg(`<rect x="18" y="30" width="64" height="40" rx="16" fill="#e89496" stroke="#5c2123" stroke-width="3.4"/>`),
+    },
+    {
+      id: "wintermelon",
+      name: "冬瓜片",
+      imgSrc: "assets/food_wintermelon.png",
+      svg: wrapSvg(`<path d="M20 58c8-30 52-30 60 0-12 18-48 18-60 0z" fill="#e8f5ec" stroke="#2d6e46" stroke-width="3.8"/>`),
+    },
+    {
+      id: "pumpkin",
+      name: "贝贝南瓜",
+      imgSrc: "assets/food_pumpkin.png",
+      svg: wrapSvg(`<path d="M18 60c10-32 54-32 64 0-10 18-54 18-64 0z" fill="#f28c28" stroke="#3c5e1f" stroke-width="4"/>`),
+    },
+    {
+      id: "huanghou",
+      name: "脆黄喉",
+      imgSrc: "assets/food_huanghou.png",
+      svg: wrapSvg(`<path d="M22 46c8-20 48-20 56 0 4 12-4 24-18 24H40c-14 0-22-12-18-24z" fill="#f7f0e0" stroke="#785936" stroke-width="3.4"/>`),
+    },
   ];
 
   const INGREDIENT_MAP = Object.create(null);

@@ -38,6 +38,18 @@
     "vermicelli",
     "tomato",
     "oyster",
+    "duckintestine",
+    "beefball",
+    "napa",
+    "frieddough",
+    "scallop",
+    "shrimppaste",
+    "beancurd",
+    "chrysanthemum",
+    "lambroll",
+    "wintermelon",
+    "pumpkin",
+    "huanghou",
   ];
 
   function randInt(min, max) {
@@ -121,7 +133,7 @@
       name = "微辣进阶";
       tag = "微辣";
       colorKey = "t2";
-      poolSize = 10;
+      poolSize = 11;
       orderCount = 14 + Math.min(3, offsetInTier);
       waveSize = 5;
       maxChunk = 2;
@@ -142,7 +154,7 @@
       name = "中辣挑战";
       tag = "中辣";
       colorKey = "t3";
-      poolSize = 14;
+      poolSize = 16;
       orderCount = 18 + Math.min(3, offsetInTier);
       waveSize = 6;
       maxChunk = 2;
@@ -163,7 +175,7 @@
       name = "特辣高手";
       tag = "特辣";
       colorKey = "t4";
-      poolSize = 18;
+      poolSize = 22;
       orderCount = 22 + Math.min(3, offsetInTier);
       waveSize = 7;
       maxChunk = 1;
@@ -184,8 +196,8 @@
       name = "爆辣大师";
       tag = "爆辣";
       colorKey = "t5";
-      poolSize = 22;
-      orderCount = 26 + Math.min(4, Math.floor(offsetInTier / 2));
+      poolSize = 28;
+      orderCount = 28 + Math.min(4, Math.floor(offsetInTier / 2));
       waveSize = 8;
       maxChunk = 1;
       orderWeights = [
@@ -206,8 +218,8 @@
       name = "魔鬼火锅";
       tag = "魔鬼";
       colorKey = "t6";
-      poolSize = 26;
-      orderCount = 30 + Math.min(4, Math.floor(offsetInTier / 2));
+      poolSize = 34;
+      orderCount = 34 + Math.min(4, Math.floor(offsetInTier / 2));
       waveSize = 9;
       maxChunk = 1;
       orderWeights = [
@@ -227,8 +239,8 @@
       name = "厨神炼狱";
       tag = "炼狱";
       colorKey = "t7";
-      poolSize = 30;
-      orderCount = 34 + Math.min(4, Math.floor(offsetInTier / 2));
+      poolSize = 40;
+      orderCount = 40 + Math.min(4, Math.floor(offsetInTier / 2));
       waveSize = 10;
       maxChunk = 1;
       orderWeights = [
@@ -244,14 +256,35 @@
         { value: 4, weight: 30 },
         { value: 5, weight: 16 },
       ];
+    } else if (tier === 8) {
+      name = "无尽宗师";
+      tag = "宗师1";
+      colorKey = "t8";
+      poolSize = 44;
+      orderCount = 44 + Math.min(3, Math.floor(offsetInTier / 3));
+      waveSize = 11;
+      maxChunk = 1;
+      orderWeights = [
+        { value: 3, weight: 16 },
+        { value: 4, weight: 36 },
+        { value: 5, weight: 32 },
+        { value: 6, weight: 16 },
+      ];
+      plateWeights = [
+        { value: 1, weight: 8 },
+        { value: 2, weight: 18 },
+        { value: 3, weight: 28 },
+        { value: 4, weight: 30 },
+        { value: 5, weight: 16 },
+      ];
     } else {
       const extra = tier - 7;
       name = "无尽宗师";
       tag = `宗师${extra}`;
       colorKey = "t8";
-      poolSize = tier === 8 ? 33 : 36;
-      const baseOrders = Math.min(44, 36 + extra * 3);
-      orderCount = Math.min(48, baseOrders + Math.min(3, Math.floor(offsetInTier / 3)));
+      poolSize = 48;
+      const baseOrders = Math.min(54, 48 + (tier - 9) * 2);
+      orderCount = Math.min(58, baseOrders + Math.min(3, Math.floor(offsetInTier / 3)));
       waveSize = Math.min(12, 10 + extra);
       maxChunk = 1;
       orderWeights = [
