@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>涮了个菜 · 火锅消除小游戏</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="page-backdrop">
+    <main id="game-shell" aria-label="涮了个菜游戏主界面">
+      <!-- 顶部栏 -->
+      <header id="top-bar">
+        <button id="btn-settings" class="icon-btn gear-btn" type="button" aria-label="设置" title="设置">
+          <svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true">
+            <path d="M21 5h6l1.4 5.2a14 14 0 0 1 3.7 1.5l4.8-2.6 4.2 4.2-2.6 4.8a14 14 0 0 1 1.5 3.7L45 23v6l-5.2 1.4a14 14 0 0 1-1.5 3.7l2.6 4.8-4.2 4.2-4.8-2.6a14 14 0 0 1-3.7 1.5L27 47h-6l-1.4-5.2a14 14 0 0 1-3.7-1.5l-4.8 2.6-4.2-4.2 2.6-4.8a14 14 0 0 1-1.5-3.7L3 29v-6l5.2-1.4a14 14 0 0 1 1.5-3.7l-2.6-4.8 4.2-4.2 4.8 2.6a14 14 0 0 1 3.7-1.5L21 5z" fill="#f7e7cf" stroke="#5a2e14" stroke-width="2.6" stroke-linejoin="round"/>
+            <circle cx="24" cy="26" r="7.5" fill="#7c4727" stroke="#5a2e14" stroke-width="2.4"/>
+          </svg>
+        </button>
+
+        <div class="level-center">
+          <div class="level-flame-badge">
+            <span class="badge-pan" aria-hidden="true">
+              <img src="assets/badge_wok.png" alt="" class="sprite-img" draggable="false" />
+            </span>
+            <span id="level-label">第1关</span>
+            <span id="difficulty-pill" class="diff-pill diff-t1">教学</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="progress-fill"></div>
+            <span id="progress-text">当前进度: 0%</span>
+          </div>
+        </div>
+
+        <button id="btn-restart" class="icon-btn restart-btn" type="button" aria-label="重新开始" title="重新开始">
+          <svg viewBox="0 0 40 40" width="24" height="24" aria-hidden="true">
+            <path d="M29 14a11 11 0 1 0 2.2 10.2" fill="none" stroke="#f7e7cf" stroke-width="4" stroke-linecap="round"/>
+            <path d="M23 15l8-1-2-8" fill="none" stroke="#f7e7cf" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </header>
+
+      <!-- 木质餐桌区：火锅 + 订单 + 待命区 -->
+      <section id="table-top">
+        <div id="pots-row" aria-label="火锅炉灶区"></div>
+        <div id="standby-row" aria-label="食材待命区"></div>
+        <div id="combo-banner" class="hidden" aria-live="polite">
+          <div class="combo-head">连击 <span id="combo-num">×1</span></div>
+          <div id="combo-slogan" class="combo-slogan">不错！</div>
+        </div>
+      </section>
+      <div class="table-lip" aria-hidden="true"></div>
+
+      <!-- 盘子掉落操作区 -->
+      <section id="arena-wrapper">
+        <canvas id="game-canvas"></canvas>
+        <div id="mascot-toast" class="hidden" aria-live="polite">
+          <div class="toast-bubble">
+            <span class="toast-mini-pot" aria-hidden="true"></span>
+            <span id="toast-text">准备开吃啦！点击锅底对应的食材！</span>
+          </div>
+          <div class="toast-shiba" id="toast-shiba" aria-hidden="true"></div>
+        </div>
+        <div id="start-banner" class="hidden" aria-live="polite">
+          <span class="banner-chopsticks" aria-hidden="true"></span>
+          <span>准备开吃了！</span>
+        </div>
+      </section>
+
+      <!-- 底部道具栏 -->
+      <footer id="powerups-bar" aria-label="道具栏">
+        <button id="btn-synthesize" class="prop-card" type="button">
+          <span class="prop-icon" id="icon-synthesize" aria-hidden="true"></span>
+          <span class="prop-count" id="count-synthesize">2</span>
+          <span class="prop-name">合成</span>
+        </button>
+        <button id="btn-remove" class="prop-card" type="button">
+          <span class="prop-icon" id="icon-remove" aria-hidden="true"></span>
+          <span class="prop-count" id="count-remove">2</span>
+          <span class="prop-name">移除</span>
+        </button>
+        <button id="btn-shuffle" class="prop-card" type="button">
+          <span class="prop-icon" id="icon-shuffle" aria-hidden="true"></span>
+          <span class="prop-count" id="count-shuffle">2</span>
+          <span class="prop-name">打乱</span>
+        </button>
+      </footer>
+
+      <!-- 全局飞行特效层 -->
+      <canvas id="fx-canvas"></canvas>
+
+      <!-- 通关弹窗 -->
+      <div id="win-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+        <div class="modal-card win-card">
+          <div class="win-sunburst" aria-hidden="true"></div>
+          <h2 id="win-title" class="win-heading">获得食材</h2>
+          <div class="reward-plate">
+            <div id="win-reward-svg"></div>
+          </div>
+          <div id="win-reward-name" class="reward-name">香酥鸡腿</div>
+          <div id="win-stats" class="win-stats">本关全部涮完啦！</div>
+          <div class="modal-actions">
+            <button id="btn-win-replay" class="btn-secondary" type="button">重玩本关</button>
+            <button id="btn-next-level" class="btn-primary" type="button">下一关</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 失败弹窗 -->
+      <div id="lose-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lose-title">
+        <div class="modal-card lose-card">
+          <div class="lose-shiba" id="lose-shiba" aria-hidden="true"></div>
+          <h2 id="lose-title" class="lose-heading">哎呀，装满啦！</h2>
+          <p class="lose-desc">待命区已满，本局失败！</p>
+          <p id="lose-stats" class="lose-stats">当前进度：0%</p>
+          <div class="modal-actions">
+            <button id="btn-lose-retry" class="btn-primary" type="button">重新挑战</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 设置弹窗 -->
+      <div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-card settings-card">
+          <h2 id="settings-title" class="settings-heading">游戏设置</h2>
+          <div class="settings-row">
+            <span>音效开关</span>
+            <button id="btn-toggle-mute" class="toggle-btn" type="button">已开启</button>
+          </div>
+          <div class="settings-row">
+            <span>震动反馈</span>
+            <button id="btn-toggle-vibe" class="toggle-btn" type="button">已开启</button>
+          </div>
+          <div class="settings-section">
+            <div class="settings-subtitle">快速选关（1–20关每5关升阶，20关后每10关升阶）</div>
+            <div id="level-picker" class="level-picker"></div>
+            <div class="level-jump-row">
+              <label for="input-jump-level">跳至关卡</label>
+              <input id="input-jump-level" type="number" min="1" max="999" value="1" />
+              <button id="btn-jump-level" type="button">跳转</button>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-reset-progress" class="btn-danger" type="button">重置进度</button>
+            <button id="btn-close-settings" class="btn-primary" type="button">继续游戏</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="src/ingredients.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/levelGen.js"></script>
+  <script src="src/physics.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>
