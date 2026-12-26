@@ -29,10 +29,12 @@
       this.loseModalEl = document.getElementById("lose-modal");
       this.loseShibaEl = document.getElementById("lose-shiba");
       this.loseStatsEl = document.getElementById("lose-stats");
+      this.loseReviveBtnEl = document.getElementById("btn-lose-revive");
       this.settingsModalEl = document.getElementById("settings-modal");
       this.levelPickerEl = document.getElementById("level-picker");
       this.muteBtnEl = document.getElementById("btn-toggle-mute");
       this.vibeBtnEl = document.getElementById("btn-toggle-vibe");
+      this.adModeBtnEl = document.getElementById("btn-toggle-admode");
       this.comboBannerEl = document.getElementById("combo-banner");
       this.comboNumEl = document.getElementById("combo-num");
       this.comboSloganEl = document.getElementById("combo-slogan");
@@ -50,6 +52,26 @@
       this.audio.muted = !!this.saveData.muted;
       this.audio.setVibrationLevel(this.saveData.vibrationLevel || (this.saveData.vibration === false ? "off" : "strong"));
 
+      this.adPaused = false;
+      this.ads = new ns.AdManager({
+        adUnitId: "",
+        simulatedMode: this.saveData.adMode || "countdown",
+        demoSeconds: 5,
+        onPause: () => {
+          this.adPaused = true;
+          if (this.audio.ctx && this.audio.ctx.state === "running") {
+            this.audio.ctx.suspend().catch(() => {});
+          }
+        },
+        onResume: () => {
+          this.adPaused = false;
+          this.lastTs = 0;
+          if (!this.audio.muted && this.audio.ctx && this.audio.ctx.state === "suspended") {
+            this.audio.ctx.resume().catch(() => {});
+          }
+        },
+      });
+
       this.currentLevel = this.saveData.currentLevel || 1;
       this.status = "playing"; // playing | won | lost
       this.pots = [];
@@ -58,7 +80,8 @@
       this.totalIngredients = 0;
       this.deliveredCount = 0;
       this.unlockRewardId = "drumstick";
-      this.powerups = { synthesize: 2, remove: 2, shuffle: 2 };
+      this.powerups = { synthesize: 1, remove: 1, shuffle: 1 };
+      this.reviveUsed = false;
       this.flyingItems = [];
       this.fxParticles = [];
       this.tapRipples = [];
@@ -102,11 +125,19 @@
               muted: !!parsed.muted,
               vibration: vibLevel !== "off",
               vibrationLevel: vibLevel,
+              adMode: parsed.adMode === "instant" ? "instant" : "countdown",
             };
           }
         }
       } catch (_) {}
-      return { currentLevel: 1, maxUnlocked: 1, muted: false, vibration: true, vibrationLevel: "strong" };
+      return {
+        currentLevel: 1,
+        maxUnlocked: 1,
+        muted: false,
+        vibration: true,
+        vibrationLevel: "strong",
+        adMode: "countdown",
+      };
     }
 
     persistSave() {
@@ -184,6 +215,14 @@
         this.audio.playUiClick();
         this.startLevel(this.currentLevel);
       });
+      if (this.loseReviveBtnEl) {
+        this.loseReviveBtnEl.addEventListener("click", () => {
+          this.audio.ensureContext();
+          this.audio.vibrateButton();
+          this.audio.playUiClick();
+          this.reviveFromLose();
+        });
+      }
 
       document.getElementById("btn-settings").addEventListener("click", () => {
         this.audio.ensureContext();
@@ -223,6 +262,17 @@
           }
         });
       }
+      if (this.adModeBtnEl) {
+        this.adModeBtnEl.addEventListener("click", () => {
+          this.audio.vibrateButton();
+          this.audio.playUiClick();
+          const next = this.ads.simulatedMode === "countdown" ? "instant" : "countdown";
+          this.ads.simulatedMode = next;
+          this.saveData.adMode = next;
+          this.persistSave();
+          this.updateMuteUI();
+        });
+      }
       document.getElementById("btn-reset-progress").addEventListener("click", () => {
         this.audio.vibrateButton();
         this.audio.playUiClick();
@@ -232,6 +282,7 @@
           muted: this.audio.muted,
           vibration: this.audio.vibrationEnabled,
           vibrationLevel: this.audio.vibrationLevel,
+          adMode: this.ads.simulatedMode,
         };
         this.persistSave();
         this.settingsModalEl.classList.add("hidden");
@@ -333,7 +384,8 @@
       this.totalIngredients = data.totalIngredients;
       this.deliveredCount = 0;
       this.unlockRewardId = data.unlockRewardId;
-      this.powerups = { synthesize: 2, remove: 2, shuffle: 2 };
+      this.powerups = { synthesize: 1, remove: 1, shuffle: 1 };
+      this.reviveUsed = false;
       this.flyingItems = [];
       this.fxParticles = [];
       this.tapRipples = [];
@@ -758,6 +810,9 @@
             ? Math.round((this.deliveredCount / this.totalIngredients) * 100)
             : 0;
           this.loseStatsEl.textContent = `当前进度：${pct}%`;
+          if (this.loseReviveBtnEl) {
+            this.loseReviveBtnEl.classList.toggle("hidden", this.reviveUsed);
+          }
           this.loseModalEl.classList.remove("hidden");
         }, 280);
       }
@@ -782,10 +837,23 @@
       }
     }
 
-    unlockPot(index) {
+    async unlockPot(index) {
       if (this.status !== "playing") return;
       const pot = this.pots[index];
       if (!pot || pot.unlocked) return;
+      this.audio.ensureContext();
+      this.audio.vibrateButton();
+      this.audio.playUiClick();
+
+      const res = await this.ads.showRewarded({
+        placement: "unlock_pot",
+        rewardLabel: `解锁第 ${index + 1} 口火锅炉灶`,
+      });
+      if (!res || !res.rewarded) {
+        this.showMascotToast("完整看完激励视频才能解锁炉灶哦~", 2200);
+        return;
+      }
+      if (this.status !== "playing" || pot.unlocked) return;
       pot.unlocked = true;
       pot.order = this.orderQueue.shift() || null;
       this.audio.playUnlock();
@@ -796,10 +864,23 @@
       this.checkLowOrLose();
     }
 
-    unlockStandby(index) {
+    async unlockStandby(index) {
       if (this.status !== "playing") return;
       const slot = this.standby[index];
       if (!slot || slot.unlocked) return;
+      this.audio.ensureContext();
+      this.audio.vibrateButton();
+      this.audio.playUiClick();
+
+      const res = await this.ads.showRewarded({
+        placement: "unlock_standby",
+        rewardLabel: `解锁第 ${index + 1} 个待命空位`,
+      });
+      if (!res || !res.rewarded) {
+        this.showMascotToast("完整看完激励视频才能解锁待命格哦~", 2200);
+        return;
+      }
+      if (this.status !== "playing" || slot.unlocked) return;
       slot.unlocked = true;
       this.lastWarnedLow = false;
       this.audio.playUnlock();
@@ -807,20 +888,77 @@
       this.renderStandby();
     }
 
-    /* ---------------- 道具功能 ---------------- */
-    useSynthesize() {
-      if (this.status !== "playing" || this.powerups.synthesize <= 0) return;
+    async reviveFromLose() {
+      if (this.status !== "lost" || this.reviveUsed) return;
+      const res = await this.ads.showRewarded({
+        placement: "revive",
+        rewardLabel: "清空待命区并复活继续",
+      });
+      if (!res || !res.rewarded) {
+        this.showMascotToast("完整看完激励视频即可清空待命区复活哦~", 2200);
+        return;
+      }
+      this.reviveUsed = true;
+      this.status = "playing";
+      this.lastWarnedLow = false;
+      this.loseModalEl.classList.add("hidden");
+
+      const collected = [];
+      this.standby.forEach((s) => {
+        if (s.unlocked && s.item) {
+          collected.push(s.item);
+          s.item = null;
+          s.reserved = false;
+        }
+      });
+      this.renderStandby();
+
+      for (let i = 0; i < collected.length; i += 4) {
+        const chunk = collected.slice(i, i + 4);
+        this.physics.spawnExtraPlate({
+          id: this.nextSynthPlateId++,
+          initialCount: chunk.length,
+          items: chunk,
+        });
+      }
+      this.audio.playUnlock();
+      this.audio.vibratePowerup();
+      this.physics.triggerCameraShake(4.2, this.audio.getShakeScale());
+      this.showMascotToast("复活成功！待命区食材已放回盘子，继续涮！", 2400);
+    }
+
+    /* ---------------- 道具功能（0 次后看激励视频立即使用） ---------------- */
+    async useSynthesize() {
+      if (this.status !== "playing") return;
       const pot = this.pots.find(
         (p) => p.unlocked && p.order && !p.completing && p.order.filled + p.order.inFlight < p.order.total
       );
       if (!pot) return;
 
-      let needed = pot.order.total - pot.order.filled - pot.order.inFlight;
+      if (this.powerups.synthesize <= 0) {
+        const res = await this.ads.showRewarded({
+          placement: "powerup_synthesize",
+          rewardLabel: "立即使用【合成】道具完成当前订单",
+        });
+        if (!res || !res.rewarded) {
+          this.showMascotToast("看完激励视频即可免费使用【合成】哦~", 2200);
+          return;
+        }
+        if (this.status !== "playing") return;
+      } else {
+        this.powerups.synthesize--;
+      }
+
+      const activePot = this.pots.find(
+        (p) => p.unlocked && p.order && !p.completing && p.order.filled + p.order.inFlight < p.order.total
+      );
+      if (!activePot) return;
+
+      let needed = activePot.order.total - activePot.order.filled - activePot.order.inFlight;
       if (needed <= 0) return;
-      const typeId = pot.order.typeId;
+      const typeId = activePot.order.typeId;
       const arenaRect = this.arenaEl.getBoundingClientRect();
 
-      this.powerups.synthesize--;
       this.audio.playPowerup();
       this.audio.vibratePowerup();
       this.physics.triggerCameraShake(3.6, this.audio.getShakeScale());
@@ -836,7 +974,7 @@
             : { x: this.shellEl.clientWidth * 0.5, y: 260 };
           const item = s.item;
           s.item = null;
-          this.sendItemToPot(item, pot, startPos, { duration: 0.34, arcHeight: 50 });
+          this.sendItemToPot(item, activePot, startPos, { duration: 0.34, arcHeight: 50 });
           needed--;
         }
       }
@@ -852,7 +990,7 @@
             const startPos = this.toShellCoords(arenaRect.left + pos.x, arenaRect.top + pos.y);
             const removed = this.physics.removeItemByUid(plate, it.uid);
             if (removed) {
-              this.sendItemToPot(removed, pot, startPos, { duration: 0.38, arcHeight: 65 });
+              this.sendItemToPot(removed, activePot, startPos, { duration: 0.38, arcHeight: 65 });
               needed--;
             }
           }
@@ -869,7 +1007,7 @@
               arenaRect.left + arenaRect.width * (0.25 + Math.random() * 0.5),
               arenaRect.top + 10
             );
-            this.sendItemToPot(removed, pot, startPos, { duration: 0.4, arcHeight: 40 });
+            this.sendItemToPot(removed, activePot, startPos, { duration: 0.4, arcHeight: 40 });
             needed--;
           }
         }
@@ -879,12 +1017,31 @@
       this.renderStandby();
     }
 
-    useRemove() {
-      if (this.status !== "playing" || this.powerups.remove <= 0) return;
+    async useRemove() {
+      if (this.status !== "playing") return;
+      const hasOccupied = this.standby.some((s) => s.unlocked && s.item);
+      if (!hasOccupied) {
+        this.showMascotToast("待命区目前是空的，无需移除哦~", 1600);
+        return;
+      }
+
+      if (this.powerups.remove <= 0) {
+        const res = await this.ads.showRewarded({
+          placement: "powerup_remove",
+          rewardLabel: "立即使用【移除】清空待命区",
+        });
+        if (!res || !res.rewarded) {
+          this.showMascotToast("看完激励视频即可免费使用【移除】哦~", 2200);
+          return;
+        }
+        if (this.status !== "playing") return;
+      } else {
+        this.powerups.remove--;
+      }
+
       const occupied = this.standby.filter((s) => s.unlocked && s.item);
       if (!occupied.length) return;
 
-      this.powerups.remove--;
       this.lastWarnedLow = false;
       this.audio.playPowerup();
       this.audio.vibratePowerup();
@@ -910,12 +1067,28 @@
       this.showMascotToast("已清空待命区，食材放回盘子啦！", 1800);
     }
 
-    useShuffle() {
-      if (this.status !== "playing" || this.powerups.shuffle <= 0) return;
+    async useShuffle() {
+      if (this.status !== "playing") return;
+      const hasVisible = this.physics.activePlates.some((p) => !p.removing && p.items.length > 0);
+      if (!hasVisible) return;
+
+      if (this.powerups.shuffle <= 0) {
+        const res = await this.ads.showRewarded({
+          placement: "powerup_shuffle",
+          rewardLabel: "立即使用【打乱】重排盘面食材",
+        });
+        if (!res || !res.rewarded) {
+          this.showMascotToast("看完激励视频即可免费使用【打乱】哦~", 2200);
+          return;
+        }
+        if (this.status !== "playing") return;
+      } else {
+        this.powerups.shuffle--;
+      }
+
       const visiblePlates = this.physics.activePlates.filter((p) => !p.removing && p.items.length > 0);
       if (!visiblePlates.length) return;
 
-      this.powerups.shuffle--;
       this.audio.playPowerup();
       this.audio.vibratePowerup();
       this.physics.triggerCameraShake(3.6, this.audio.getShakeScale());
@@ -974,9 +1147,15 @@
         const count = this.powerups[key];
         const countEl = document.getElementById(`count-${key}`);
         const btnEl = document.getElementById(`btn-${key}`);
-        countEl.textContent = String(count);
-        countEl.classList.toggle("empty", count <= 0);
-        btnEl.disabled = count <= 0;
+        if (count > 0) {
+          countEl.textContent = String(count);
+          countEl.classList.remove("empty", "ad-badge");
+        } else {
+          countEl.textContent = "🎬";
+          countEl.classList.remove("empty");
+          countEl.classList.add("ad-badge");
+        }
+        btnEl.disabled = false;
       });
     }
 
@@ -988,6 +1167,11 @@
         this.vibeBtnEl.textContent =
           level === "strong" ? "强力震动" : level === "medium" ? "标准震动" : "已关闭";
         this.vibeBtnEl.classList.toggle("muted", level === "off");
+      }
+      if (this.adModeBtnEl && this.ads) {
+        const isCountdown = this.ads.simulatedMode === "countdown";
+        this.adModeBtnEl.textContent = isCountdown ? "5秒演示" : "测试免看";
+        this.adModeBtnEl.classList.toggle("muted", !isCountdown);
       }
     }
 
@@ -1026,9 +1210,9 @@
           const lockBtn = document.createElement("button");
           lockBtn.type = "button";
           lockBtn.className = "pot-locked-btn";
-          lockBtn.title = "点击免费解锁炉灶";
+          lockBtn.title = "观看激励视频解锁炉灶";
           const imgKey = pot.index % 2 === 0 ? "potLockedSpicy" : "potLockedBone";
-          lockBtn.innerHTML = `${ns.getUiImgHtml(imgKey, "解锁炉灶", "pot-art-img")}<span class="unlock-chip">解锁</span>`;
+          lockBtn.innerHTML = `${ns.getUiImgHtml(imgKey, "看视频解锁炉灶", "pot-art-img")}<span class="unlock-chip">🎬 解锁</span>`;
           lockBtn.addEventListener("click", () => this.unlockPot(pot.index));
           stoveUnit.appendChild(lockBtn);
           slotEl.appendChild(stoveUnit);
@@ -1130,8 +1314,8 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "standby-slot locked";
-          btn.title = "点击免费解锁待命格";
-          btn.innerHTML = `<span class="lock-icon">🔓</span><span>解锁</span>`;
+          btn.title = "观看激励视频解锁待命格";
+          btn.innerHTML = `<span class="lock-icon">🎬</span><span>解锁</span>`;
           btn.addEventListener("click", () => this.unlockStandby(slot.index));
           this.standbyRowEl.appendChild(btn);
           return;
@@ -1291,6 +1475,11 @@
     }
 
     loop(ts) {
+      if (this.adPaused) {
+        this.lastTs = ts;
+        requestAnimationFrame((nextTs) => this.loop(nextTs));
+        return;
+      }
       if (!this.lastTs) this.lastTs = ts;
       const dt = Math.min(0.033, Math.max(0.001, (ts - this.lastTs) / 1000));
       this.lastTs = ts;

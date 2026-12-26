@@ -73,17 +73,17 @@
       <footer id="powerups-bar" aria-label="道具栏">
         <button id="btn-synthesize" class="prop-card" type="button">
           <span class="prop-icon" id="icon-synthesize" aria-hidden="true"></span>
-          <span class="prop-count" id="count-synthesize">2</span>
+          <span class="prop-count" id="count-synthesize">1</span>
           <span class="prop-name">合成</span>
         </button>
         <button id="btn-remove" class="prop-card" type="button">
           <span class="prop-icon" id="icon-remove" aria-hidden="true"></span>
-          <span class="prop-count" id="count-remove">2</span>
+          <span class="prop-count" id="count-remove">1</span>
           <span class="prop-name">移除</span>
         </button>
         <button id="btn-shuffle" class="prop-card" type="button">
           <span class="prop-icon" id="icon-shuffle" aria-hidden="true"></span>
-          <span class="prop-count" id="count-shuffle">2</span>
+          <span class="prop-count" id="count-shuffle">1</span>
           <span class="prop-name">打乱</span>
         </button>
       </footer>
@@ -115,9 +115,31 @@
           <h2 id="lose-title" class="lose-heading">哎呀，装满啦！</h2>
           <p class="lose-desc">待命区已满，本局失败！</p>
           <p id="lose-stats" class="lose-stats">当前进度：0%</p>
-          <div class="modal-actions">
+          <div class="modal-actions lose-actions">
+            <button id="btn-lose-revive" class="btn-ad-revive" type="button">🎬 看广告清空待命区复活</button>
             <button id="btn-lose-retry" class="btn-primary" type="button">重新挑战</button>
           </div>
+        </div>
+      </div>
+
+      <!-- 模拟激励视频广告弹窗（抖音正式上线后自动走 tt.createRewardedVideoAd） -->
+      <div id="ad-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ad-title">
+        <div class="modal-card ad-card">
+          <div class="ad-top-bar">
+            <span class="ad-pill">🎬 激励视频 · 演示</span>
+            <button id="btn-ad-close" class="ad-close-btn" type="button">放弃退出</button>
+          </div>
+          <div class="ad-stage">
+            <div class="ad-stage-badge">🔥 抖音小游戏激励视频位</div>
+            <h3 id="ad-title" class="ad-stage-title">广告播放中...</h3>
+            <p id="ad-reward-label" class="ad-reward-label">观看完整视频即可领取奖励</p>
+            <div class="ad-progress-track">
+              <div id="ad-progress-fill"></div>
+            </div>
+            <div id="ad-countdown-text" class="ad-countdown-text">5 秒后可领取奖励</div>
+          </div>
+          <p class="ad-footnote">上架抖音小游戏并填入流量主 adUnitId 后，此处将自动拉起官方激励视频结算收益</p>
+          <button id="btn-ad-claim" class="btn-ad-revive hidden" type="button">✅ 领取奖励并返回游戏</button>
         </div>
       </div>
 
@@ -132,6 +154,10 @@
           <div class="settings-row">
             <span>震动反馈</span>
             <button id="btn-toggle-vibe" class="toggle-btn" type="button">强力震动</button>
+          </div>
+          <div class="settings-row">
+            <span>解锁广告</span>
+            <button id="btn-toggle-admode" class="toggle-btn" type="button">5秒演示</button>
           </div>
           <div class="settings-section">
             <div class="settings-subtitle">快速选关（1–20关每5关升阶，20关后每10关升阶）</div>
@@ -153,6 +179,7 @@
 
   <script src="src/ingredients.js"></script>
   <script src="src/audio.js"></script>
+  <script src="src/ads.js"></script>
   <script src="src/levelGen.js"></script>
   <script src="src/physics.js"></script>
   <script src="src/game.js"></script>
