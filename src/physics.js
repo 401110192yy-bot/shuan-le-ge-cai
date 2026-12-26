@@ -105,6 +105,10 @@
       this.clouds = [];
       this.shards = [];
       this.flashes = [];
+      this.camShakeAmp = 0;
+      this.camShakeTime = 0;
+      this.camShakeX = 0;
+      this.camShakeY = 0;
       this.maxActivePlates = 14;
       this.spawnCooldown = 0;
       this.gravity = 1180;
@@ -150,6 +154,10 @@
       this.clouds = [];
       this.shards = [];
       this.flashes = [];
+      this.camShakeAmp = 0;
+      this.camShakeTime = 0;
+      this.camShakeX = 0;
+      this.camShakeY = 0;
       this.spawnCooldown = 0;
 
       const list = (plates || []).map((p) => ({
@@ -329,18 +337,26 @@
       this.spawnCooldown = 0.2;
     }
 
-    // 点击食材时的弹性抖动 + 盘内剩余食材颤动 + 邻盘连锁轻微震荡
-    triggerClickFeedback(plate) {
+    // 桌面微震反馈（60fps 画布内部微震，不偏移 DOM 坐标）
+    triggerCameraShake(intensity = 2.6, scale = 1.0) {
+      const eff = intensity * scale;
+      if (eff <= 0.05) return;
+      this.camShakeAmp = Math.min(8.5, Math.max(this.camShakeAmp * 0.65, eff));
+      this.camShakeTime = 0;
+    }
+
+    // 点击食材时的弹性抖动 + 盘内剩余食材颤动 + 邻盘连锁震荡
+    triggerClickFeedback(plate, isMatch = true) {
       if (!plate) return;
-      plate.wobbleAmp = 1.0;
+      plate.wobbleAmp = isMatch ? 1.28 : 1.05;
       plate.wobblePhase = 0;
       plate.popHighlight = 1.0;
-      plate.vy += 58;
+      plate.vy += isMatch ? 78 : 62;
       plate.items.forEach((it) => {
-        it.jiggle = 1.0;
+        it.jiggle = isMatch ? 1.25 : 1.0;
       });
 
-      const reach = plate.radius * 2.35;
+      const reach = plate.radius * 2.55;
       for (let i = 0; i < this.activePlates.length; i++) {
         const other = this.activePlates[i];
         if (other === plate || other.removing) continue;
@@ -348,13 +364,13 @@
         const dy = other.y - plate.y;
         const dist = Math.hypot(dx, dy);
         if (dist > 0.01 && dist < reach) {
-          other.wobbleAmp = Math.max(other.wobbleAmp, 0.36);
+          other.wobbleAmp = Math.max(other.wobbleAmp, isMatch ? 0.5 : 0.38);
           other.wobblePhase = Math.random() * Math.PI * 0.5;
-          const push = (1 - dist / reach) * 42;
+          const push = (1 - dist / reach) * (isMatch ? 54 : 42);
           other.vx += (dx / dist) * push;
           other.vy += (dy / dist) * push * 0.45;
           other.items.forEach((it) => {
-            it.jiggle = Math.max(it.jiggle || 0, 0.45);
+            it.jiggle = Math.max(it.jiggle || 0, 0.55);
           });
         }
       }
@@ -362,6 +378,18 @@
 
     step(dtRaw) {
       const dt = Math.min(0.033, Math.max(0.001, dtRaw));
+
+      // 更新桌面微震衰减
+      if (this.camShakeAmp > 0.08) {
+        this.camShakeAmp *= Math.exp(-20 * dt);
+        this.camShakeTime += dt * 72;
+        this.camShakeX = Math.sin(this.camShakeTime) * this.camShakeAmp;
+        this.camShakeY = Math.cos(this.camShakeTime * 1.37) * this.camShakeAmp * 0.72;
+      } else {
+        this.camShakeAmp = 0;
+        this.camShakeX = 0;
+        this.camShakeY = 0;
+      }
 
       this.spawnCooldown -= dt;
       if (this.spawnCooldown <= 0) {
@@ -776,6 +804,10 @@
 
     render(ctx, imgMap, hoveredItemUid, timeSec) {
       ctx.clearRect(0, 0, this.width, this.height);
+      ctx.save();
+      if (this.camShakeAmp > 0.08) {
+        ctx.translate(this.camShakeX, this.camShakeY);
+      }
 
       // 1. 盘底接触阴影
       for (let i = 0; i < this.activePlates.length; i++) {
@@ -1018,6 +1050,8 @@
         drawStar(ctx, pt.x, pt.y, pt.r, pt.r * 0.38, pt.rot);
         ctx.restore();
       }
+
+      ctx.restore();
     }
   }
 

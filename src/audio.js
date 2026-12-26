@@ -5,8 +5,91 @@
     constructor() {
       this.ctx = null;
       this.muted = false;
-      this.vibrationEnabled = true;
+      this.vibrationLevel = "strong"; // "strong" | "medium" | "off"
       this.noiseBuffer = null;
+      this._iosSwitchLabel = null;
+      this._isIos = this.detectIosTouch();
+    }
+
+    get vibrationEnabled() {
+      return this.vibrationLevel !== "off";
+    }
+
+    set vibrationEnabled(val) {
+      this.vibrationLevel = val ? "strong" : "off";
+    }
+
+    setVibrationLevel(level) {
+      if (level === "off" || level === "medium" || level === "strong") {
+        this.vibrationLevel = level;
+      } else {
+        this.vibrationLevel = "strong";
+      }
+    }
+
+    getShakeScale() {
+      if (this.vibrationLevel === "off") return 0;
+      return this.vibrationLevel === "strong" ? 1.0 : 0.6;
+    }
+
+    detectIosTouch() {
+      try {
+        if (typeof navigator === "undefined") return false;
+        const ua = navigator.userAgent || "";
+        return (
+          /iPad|iPhone|iPod/.test(ua) ||
+          (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1)
+        );
+      } catch (_) {
+        return false;
+      }
+    }
+
+    ensureIosHapticSwitch() {
+      if (this._iosSwitchLabel || typeof document === "undefined" || !document.body) {
+        return this._iosSwitchLabel;
+      }
+      try {
+        const id = "__hotpot-ios-haptic-switch";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.setAttribute("switch", "");
+        input.id = id;
+        input.tabIndex = -1;
+        input.setAttribute("aria-hidden", "true");
+        input.style.cssText =
+          "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.001;pointer-events:none;margin:0;padding:0;border:0;z-index:-1;";
+
+        const label = document.createElement("label");
+        label.setAttribute("for", id);
+        label.setAttribute("aria-hidden", "true");
+        label.style.cssText =
+          "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.001;pointer-events:none;margin:0;padding:0;border:0;z-index:-1;";
+
+        document.body.appendChild(input);
+        document.body.appendChild(label);
+        this._iosSwitchLabel = label;
+      } catch (_) {}
+      return this._iosSwitchLabel;
+    }
+
+    triggerIosTaptic(pulseCount = 1) {
+      if (!this._isIos) return false;
+      const label = this.ensureIosHapticSwitch();
+      if (!label) return false;
+      try {
+        label.click();
+        if (pulseCount > 1) {
+          setTimeout(() => {
+            try {
+              label.click();
+            } catch (_) {}
+          }, 55);
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
     }
 
     getNoiseBuffer(ctx) {
@@ -22,29 +105,56 @@
       return this.noiseBuffer;
     }
 
-    vibrate(pattern) {
-      if (!this.vibrationEnabled) return;
+    vibrate(pattern, iosPulses = 1) {
+      if (this.vibrationLevel === "off") return;
+      let fired = false;
       try {
         if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-          navigator.vibrate(pattern);
+          fired = !!navigator.vibrate(pattern);
         }
       } catch (_) {}
+      if (!fired && this._isIos) {
+        this.triggerIosTaptic(iosPulses);
+      }
     }
 
-    vibrateTap() {
-      this.vibrate(14);
+    vibrateTap(isMatch = true) {
+      const strong = this.vibrationLevel === "strong";
+      if (isMatch) {
+        this.vibrate(strong ? 34 : 22, 1);
+      } else {
+        this.vibrate(strong ? 24 : 16, 1);
+      }
+    }
+
+    vibrateButton() {
+      const strong = this.vibrationLevel === "strong";
+      this.vibrate(strong ? 24 : 16, 1);
+    }
+
+    vibrateSplash() {
+      const strong = this.vibrationLevel === "strong";
+      this.vibrate(strong ? 18 : 12, 1);
     }
 
     vibratePlate() {
-      this.vibrate([18, 22, 12]);
+      const strong = this.vibrationLevel === "strong";
+      this.vibrate(strong ? [42, 26, 28] : [28, 22, 18], strong ? 2 : 1);
     }
 
     vibrateCombo() {
-      this.vibrate([16, 32, 26]);
+      const strong = this.vibrationLevel === "strong";
+      this.vibrate(strong ? [30, 30, 46] : [22, 28, 32], strong ? 2 : 1);
+    }
+
+    vibratePowerup() {
+      const strong = this.vibrationLevel === "strong";
+      this.vibrate(strong ? [26, 24, 38] : [18, 20, 26], strong ? 2 : 1);
     }
 
     vibrateWarn() {
-      this.vibrate([28, 42, 28]);
+      const strong = this.vibrationLevel === "strong";
+      this.vibrate(strong ? [50, 42, 50] : [34, 38, 34], 2);
     }
 
     ensureContext() {
@@ -79,6 +189,22 @@
       g.connect(ctx.destination);
       osc.start(t0);
       osc.stop(t0 + duration + 0.02);
+    }
+
+    playTap(isMatch = true) {
+      if (isMatch) {
+        // 匹配食材：饱满低频轻震 + 清脆上扬啵声，点击瞬间立刻给反馈
+        this.playTone({ freq: 175, endFreq: 68, duration: 0.045, type: "sine", gain: 0.16 });
+        this.playTone({ freq: 540, endFreq: 880, duration: 0.055, type: "triangle", gain: 0.095 });
+      } else {
+        // 待命食材：轻柔木质按键闷响
+        this.playTone({ freq: 150, endFreq: 72, duration: 0.04, type: "sine", gain: 0.13 });
+        this.playTone({ freq: 420, endFreq: 310, duration: 0.048, type: "triangle", gain: 0.065 });
+      }
+    }
+
+    playUiClick() {
+      this.playTone({ freq: 620, endFreq: 480, duration: 0.036, type: "sine", gain: 0.06 });
     }
 
     playSplash() {

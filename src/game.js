@@ -5,6 +5,7 @@
   class HotpotGameApp {
     constructor() {
       this.shellEl = document.getElementById("game-shell");
+      this.tableTopEl = document.getElementById("table-top");
       this.arenaEl = document.getElementById("arena-wrapper");
       this.gameCanvas = document.getElementById("game-canvas");
       this.gameCtx = this.gameCanvas.getContext("2d");
@@ -42,11 +43,12 @@
       this.physics.onPlateRemoved = () => {
         this.audio.playPlateClear();
         this.audio.vibratePlate();
+        this.physics.triggerCameraShake(6.2, this.audio.getShakeScale());
       };
 
       this.saveData = this.loadSave();
       this.audio.muted = !!this.saveData.muted;
-      this.audio.vibrationEnabled = this.saveData.vibration !== false;
+      this.audio.setVibrationLevel(this.saveData.vibrationLevel || (this.saveData.vibration === false ? "off" : "strong"));
 
       this.currentLevel = this.saveData.currentLevel || 1;
       this.status = "playing"; // playing | won | lost
@@ -88,16 +90,23 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === "object") {
+            const vibLevel =
+              parsed.vibrationLevel === "off" || parsed.vibrationLevel === "medium" || parsed.vibrationLevel === "strong"
+                ? parsed.vibrationLevel
+                : parsed.vibration === false
+                  ? "off"
+                  : "strong";
             return {
               currentLevel: Math.max(1, Number(parsed.currentLevel) || 1),
               maxUnlocked: Math.max(1, Number(parsed.maxUnlocked) || 1),
               muted: !!parsed.muted,
-              vibration: parsed.vibration !== false,
+              vibration: vibLevel !== "off",
+              vibrationLevel: vibLevel,
             };
           }
         }
       } catch (_) {}
-      return { currentLevel: 1, maxUnlocked: 1, muted: false, vibration: true };
+      return { currentLevel: 1, maxUnlocked: 1, muted: false, vibration: true, vibrationLevel: "strong" };
     }
 
     persistSave() {
@@ -156,22 +165,35 @@
 
       document.getElementById("btn-restart").addEventListener("click", () => {
         this.audio.ensureContext();
+        this.audio.vibrateButton();
+        this.audio.playUiClick();
         this.startLevel(this.currentLevel);
       });
       document.getElementById("btn-win-replay").addEventListener("click", () => {
+        this.audio.vibrateButton();
+        this.audio.playUiClick();
         this.startLevel(this.currentLevel);
       });
       document.getElementById("btn-next-level").addEventListener("click", () => {
+        this.audio.vibrateButton();
+        this.audio.playUiClick();
         this.startLevel(this.currentLevel + 1);
       });
       document.getElementById("btn-lose-retry").addEventListener("click", () => {
+        this.audio.vibrateButton();
+        this.audio.playUiClick();
         this.startLevel(this.currentLevel);
       });
 
       document.getElementById("btn-settings").addEventListener("click", () => {
+        this.audio.ensureContext();
+        this.audio.vibrateButton();
+        this.audio.playUiClick();
         this.openSettings();
       });
       document.getElementById("btn-close-settings").addEventListener("click", () => {
+        this.audio.vibrateButton();
+        this.audio.playUiClick();
         this.settingsModalEl.classList.add("hidden");
       });
       this.muteBtnEl.addEventListener("click", () => {
@@ -179,22 +201,37 @@
         this.saveData.muted = this.audio.muted;
         this.persistSave();
         this.updateMuteUI();
+        this.audio.vibrateButton();
+        if (!this.audio.muted) this.audio.playUiClick();
       });
       if (this.vibeBtnEl) {
         this.vibeBtnEl.addEventListener("click", () => {
-          this.audio.vibrationEnabled = !this.audio.vibrationEnabled;
-          this.saveData.vibration = this.audio.vibrationEnabled;
+          this.audio.ensureContext();
+          const order = ["strong", "medium", "off"];
+          const nextIdx = (order.indexOf(this.audio.vibrationLevel) + 1) % order.length;
+          const nextLevel = order[nextIdx];
+          this.audio.setVibrationLevel(nextLevel);
+          this.saveData.vibrationLevel = nextLevel;
+          this.saveData.vibration = nextLevel !== "off";
           this.persistSave();
           this.updateMuteUI();
-          if (this.audio.vibrationEnabled) this.audio.vibrateTap();
+          if (nextLevel !== "off") {
+            this.audio.vibrateTap(true);
+            this.audio.playTap(true);
+          } else {
+            this.audio.playUiClick();
+          }
         });
       }
       document.getElementById("btn-reset-progress").addEventListener("click", () => {
+        this.audio.vibrateButton();
+        this.audio.playUiClick();
         this.saveData = {
           currentLevel: 1,
           maxUnlocked: 1,
           muted: this.audio.muted,
           vibration: this.audio.vibrationEnabled,
+          vibrationLevel: this.audio.vibrationLevel,
         };
         this.persistSave();
         this.settingsModalEl.classList.add("hidden");
@@ -202,6 +239,8 @@
       });
       const jumpInputEl = document.getElementById("input-jump-level");
       const doJump = () => {
+        this.audio.vibrateButton();
+        this.audio.playUiClick();
         const parsed = Math.max(1, Math.min(999, Math.floor(Number(jumpInputEl.value) || 1)));
         this.startLevel(parsed);
       };
@@ -424,6 +463,21 @@
       return c;
     }
 
+    triggerTableKick(kind = "light") {
+      if (!this.tableTopEl || this.audio.getShakeScale() === 0) return;
+      const cls = kind === "heavy" ? "table-kick-heavy" : "table-kick-light";
+      this.tableTopEl.classList.remove("table-kick-light", "table-kick-heavy");
+      void this.tableTopEl.offsetWidth;
+      this.tableTopEl.classList.add(cls);
+    }
+
+    triggerStandbyWarnShake() {
+      if (!this.standbyRowEl || this.audio.getShakeScale() === 0) return;
+      this.standbyRowEl.classList.remove("standby-shake-warn");
+      void this.standbyRowEl.offsetWidth;
+      this.standbyRowEl.classList.add("standby-shake-warn");
+    }
+
     onIngredientClick(hit) {
       // 第一关提示气泡在第一次点击后自动收起
       if (this.currentLevel === 1 && this.deliveredCount === 0 && !this.mascotToastEl.classList.contains("hidden")) {
@@ -433,11 +487,15 @@
       const targetPot = this.findMatchingPot(hit.item.typeId);
       const arenaRect = this.arenaEl.getBoundingClientRect();
       const startPos = this.toShellCoords(arenaRect.left + hit.x, arenaRect.top + hit.y);
+      const shakeScale = this.audio.getShakeScale();
 
       if (targetPot) {
-        this.physics.triggerClickFeedback(hit.plate);
-        this.audio.vibrateTap();
-        this.spawnTapRipple(startPos.x, startPos.y, "#ffe169");
+        this.physics.triggerClickFeedback(hit.plate, true);
+        this.physics.triggerCameraShake(2.6, shakeScale);
+        this.audio.vibrateTap(true);
+        this.audio.playTap(true);
+        this.spawnTapRipple(startPos.x, startPos.y, "#ffe169", 34);
+        this.spawnFxBurst(startPos.x, startPos.y, "#ffe478", 6);
         this.physics.removeItemByUid(hit.plate, hit.item.uid);
         this.hoveredItemUid = null;
         this.sendItemToPot(hit.item, targetPot, startPos);
@@ -446,16 +504,21 @@
 
       const freeSlot = this.findFreeStandbySlot();
       if (!freeSlot) {
-        // 已无空位，触发一次防误判检测
+        // 已无空位，触发一次防误判检测与震动警示
         this.audio.vibrateWarn();
+        this.audio.playWarning();
+        this.triggerStandbyWarnShake();
         this.drainStandbyToPots();
         this.checkLowOrLose();
         return;
       }
 
-      this.physics.triggerClickFeedback(hit.plate);
-      this.audio.vibrateTap();
-      this.spawnTapRipple(startPos.x, startPos.y, "#fff5dc");
+      this.physics.triggerClickFeedback(hit.plate, false);
+      this.physics.triggerCameraShake(1.8, shakeScale);
+      this.audio.vibrateTap(false);
+      this.audio.playTap(false);
+      this.spawnTapRipple(startPos.x, startPos.y, "#fff5dc", 28);
+      this.spawnFxBurst(startPos.x, startPos.y, "#fff4d8", 4);
       this.physics.removeItemByUid(hit.plate, hit.item.uid);
       this.hoveredItemUid = null;
       this.sendItemToStandby(hit.item, freeSlot, startPos);
@@ -494,6 +557,8 @@
       this.deliveredCount++;
 
       this.audio.playSplash();
+      this.audio.vibrateSplash();
+      this.triggerTableKick("light");
       const potEl = this.potsRowEl.querySelector(`.pot-slot[data-index="${pot.index}"] .pot-body`);
       if (potEl) {
         const pCenter = this.getElementCenterInShell(potEl);
@@ -525,6 +590,8 @@
       this.comboCount++;
       this.audio.playPotComplete(this.comboCount);
       this.audio.vibrateCombo();
+      this.triggerTableKick("heavy");
+      this.physics.triggerCameraShake(4.2, this.audio.getShakeScale());
       this.showComboBanner(this.comboCount);
       this.renderPots();
 
@@ -667,6 +734,7 @@
           this.lastWarnedLow = true;
           this.audio.playWarning();
           this.audio.vibrateWarn();
+          this.triggerStandbyWarnShake();
           this.showMascotToast("只剩一个空位啦！小心", 2600);
         }
         this.renderStandby();
@@ -721,6 +789,7 @@
       pot.unlocked = true;
       pot.order = this.orderQueue.shift() || null;
       this.audio.playUnlock();
+      this.audio.vibratePowerup();
       this.renderPots();
       this.drainStandbyToPots();
       this.checkWinCondition();
@@ -734,6 +803,7 @@
       slot.unlocked = true;
       this.lastWarnedLow = false;
       this.audio.playUnlock();
+      this.audio.vibratePowerup();
       this.renderStandby();
     }
 
@@ -752,6 +822,8 @@
 
       this.powerups.synthesize--;
       this.audio.playPowerup();
+      this.audio.vibratePowerup();
+      this.physics.triggerCameraShake(3.6, this.audio.getShakeScale());
       this.updatePowerupUI();
 
       // 1. 优先从待命区抽取
@@ -815,6 +887,8 @@
       this.powerups.remove--;
       this.lastWarnedLow = false;
       this.audio.playPowerup();
+      this.audio.vibratePowerup();
+      this.physics.triggerCameraShake(3.6, this.audio.getShakeScale());
       this.updatePowerupUI();
 
       // 将待命区食材严格守恒地装回新盘子，从顶部重新掉落
@@ -843,6 +917,8 @@
 
       this.powerups.shuffle--;
       this.audio.playPowerup();
+      this.audio.vibratePowerup();
+      this.physics.triggerCameraShake(3.6, this.audio.getShakeScale());
       this.updatePowerupUI();
 
       const allItems = [];
@@ -908,8 +984,10 @@
       this.muteBtnEl.textContent = this.audio.muted ? "已静音" : "已开启";
       this.muteBtnEl.classList.toggle("muted", this.audio.muted);
       if (this.vibeBtnEl) {
-        this.vibeBtnEl.textContent = this.audio.vibrationEnabled ? "已开启" : "已关闭";
-        this.vibeBtnEl.classList.toggle("muted", !this.audio.vibrationEnabled);
+        const level = this.audio.vibrationLevel;
+        this.vibeBtnEl.textContent =
+          level === "strong" ? "强力震动" : level === "medium" ? "标准震动" : "已关闭";
+        this.vibeBtnEl.classList.toggle("muted", level === "off");
       }
     }
 
@@ -922,6 +1000,8 @@
         btn.className = "lvl-chip" + (lvl === this.currentLevel ? " current" : "");
         btn.textContent = `${lvl}`;
         btn.addEventListener("click", () => {
+          this.audio.vibrateButton();
+          this.audio.playUiClick();
           this.startLevel(lvl);
         });
         this.levelPickerEl.appendChild(btn);
